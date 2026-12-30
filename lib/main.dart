@@ -79,6 +79,7 @@ class _HomeState extends State<Home> {
         case AuthChangeEvent.passwordRecovery:
         case AuthChangeEvent.tokenRefreshed:
         case AuthChangeEvent.userUpdated:
+        case AuthChangeEvent.mfaChallengeVerified:
           break;
       }
     });
