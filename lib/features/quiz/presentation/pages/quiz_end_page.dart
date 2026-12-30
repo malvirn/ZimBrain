@@ -36,6 +36,14 @@ class QuizEndPage extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
+              if (quizProvider.failure != null)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: kDefaultPadding),
+                  child: Text(
+                    'Your verified result could not be saved. Check your connection and retry.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: kHugePadding,
@@ -75,18 +83,22 @@ class QuizEndPage extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      "Done",
+                      quizProvider.failure == null ? "Done" : "Retry submission",
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                   ],
                 ),
                 onPressed: () async {
-                  await context.read<QuizProvider>().uploadQuizToDatabase();
+                  if (quizProvider.failure != null &&
+                      quizProvider.quiz?.attemptId != null) {
+                    await context
+                        .read<QuizProvider>()
+                        .uploadQuizToDatabase();
+                    if (context.read<QuizProvider>().failure != null) return;
+                  }
 
                   if (context.mounted) {
-                    context.router.push(
-                      const SkeletonRoute(),
-                    );
+                    context.router.push(const SkeletonRoute());
                   }
                 },
               ),
