@@ -7,6 +7,7 @@ class SupaTextField extends StatelessWidget {
   final TextInputType? keyboardType;
   final TextEditingController controller;
   final String isEmptyError;
+  final String? Function(String?)? validator;
   final void Function(String)? onChanged;
 
   const SupaTextField({
@@ -16,6 +17,7 @@ class SupaTextField extends StatelessWidget {
     required this.isEmptyError,
     this.onChanged,
     this.keyboardType,
+    this.validator,
   });
 
   @override
@@ -24,14 +26,17 @@ class SupaTextField extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       obscureText: keyboardType == TextInputType.visiblePassword,
+      autocorrect: keyboardType != TextInputType.emailAddress &&
+          keyboardType != TextInputType.visiblePassword,
       onChanged: onChanged,
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return isEmptyError;
-        }
+      validator: validator ??
+          (value) {
+            if (value == null || value.trim().isEmpty) {
+              return isEmptyError;
+            }
 
-        return null;
-      },
+            return null;
+          },
       decoration: InputDecoration(
         border: const OutlineInputBorder(
           borderRadius: BorderRadius.all(
