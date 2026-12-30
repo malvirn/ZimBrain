@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:developer';
 
 import 'package:dio/dio.dart';
@@ -15,9 +14,10 @@ import '../params/quiz_params.dart';
 abstract class QuizRemoteDataSource {
   Future<QuizModel> getQuiz({required QuizParams params});
 
-  Future<QuizModel> uploadQuizToDatabase({
+  Future<QuizInfoModel> uploadQuizToDatabase({
     required QuizModel quiz,
     required QuizInfoModel quizInfo,
+    required List<String?> answers,
   });
 
   Future<void> loadSessionToken();
@@ -34,109 +34,91 @@ class QuizRemoteDataSourceImpl implements QuizRemoteDataSource {
   Future<QuizModel> getQuiz({
     required QuizParams params,
   }) async {
-    final response = await dio.get(
-      kBaseUrl,
-      queryParameters: {
-        'encode': 'base64',
-        ...params.toMap(),
-      },
-    );
+    try {
+      final response = await supabase.functions.invoke(
+        'start-quiz',
+        body: params.toMap(),
+      );
 
-    if (response.statusCode == 200) {
-      return QuizModel.fromMap(response.data as Map<String, dynamic>);
-    } else {
-      throw const ServerException();
+      if (response.status != 200) {
+        throw ServerException(
+          message: 'Unable to start quiz. Please try again.',
+        );
+      }
+
+      return QuizModel.fromMap(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on ServerException {
+      rethrow;
+    } catch (error, stackTrace) {
+      log('Error starting verified quiz', error: error, stackTrace: stackTrace);
+      throw const ServerException(
+        message: 'Unable to start quiz. Please try again.',
+      );
     }
   }
 
-  /// Upload the quiz with the quiz info to the database and
-  /// set update the points
+  /// Submits answer selections to the server. The server owns the answer key
+  /// and calculates the authoritative score.
   @override
-  Future<QuizModel> uploadQuizToDatabase({
+  Future<QuizInfoModel> uploadQuizToDatabase({
     required QuizModel quiz,
     required QuizInfoModel quizInfo,
+    required List<String?> answers,
   }) async {
-    final username = supabase.auth.currentUser!.userMetadata!['username'];
-
-    try {
-      // Check if a row with the same id already exists
-      final row = await supabase
-          .from('users')
-          .select()
-          .eq('user_id', supabase.auth.currentUser!.id)
-          .limit(1)
-          .single();
-
-      if (row.isEmpty) {
-        await supabase.from('users').insert({
-          'points': quizInfo.totalPoints,
-          'quizzes': [
-            json.encode(
-              {
-                ...quiz.toMap(),
-                ...quizInfo.toMap(),
-              },
-            ),
-          ],
-          'username': username,
-        });
-      } else {
-        await supabase.from('users').update({
-          'points': row['points'] + quizInfo.totalPoints,
-          'quizzes': [
-            ...row['quizzes'],
-            json.encode(
-              {
-                ...quiz.toMap(),
-                ...quizInfo.toMap(),
-              },
-            ),
-          ],
-          'username': username,
-        }).match({
-          'user_id': supabase.auth.currentUser!.id,
-        });
-      }
-    } on PostgrestException catch (e) {
-      log(
-        "Error with uploadQuizToDatabase: ${e.message}",
-      );
-
-      throw ServerException(message: e.message);
-    } on TypeError catch (e) {
-      log(
-        "Error with uploadQuizToDatabase: ${e.toString()}",
-      );
-
-      throw ServerException(message: e.toString());
-    } catch (e) {
-      // If an unexpected error occurs, print the type of the error
-      log(
-        "Error with uploadQuizToDatabase: $e, Error type: ${e.runtimeType}",
-      );
-      throw const ServerException();
+    final attemptId = quiz.attemptId;
+    if (attemptId == null) {
+      return quizInfo;
     }
 
-    return quiz;
+    try {
+      final response = await supabase.functions.invoke(
+        'submit-quiz',
+        body: {
+          'attempt_id': attemptId,
+          'answers': answers,
+          'name': quizInfo.name,
+        },
+      );
+
+      if (response.status != 200) {
+        throw const ServerException(
+          message: 'Your quiz result could not be saved. Please retry.',
+        );
+      }
+
+      final result = Map<String, dynamic>.from(response.data as Map);
+      return quizInfo.copyWith(
+        totalPoints: (result['totalPoints'] as num).toInt(),
+        correct: (result['correct'] as num).toInt(),
+        incorrect: (result['incorrect'] as num).toInt(),
+        skipped: (result['skipped'] as num).toInt(),
+      );
+    } on ServerException {
+      rethrow;
+    } catch (error, stackTrace) {
+      log('Error submitting verified quiz',
+          error: error, stackTrace: stackTrace);
+      throw const ServerException(
+        message: 'Your quiz result could not be saved. Please retry.',
+      );
+    }
   }
 
   @override
   Future<void> loadSessionToken() async {
     try {
-      final response = await dio.get(
-        kTokenRequestUrl,
-      );
+      final response = await dio.get(kTokenRequestUrl);
 
       if (response.statusCode == 200) {
         sessionToken = response.data['token'] as String;
       } else {
         throw const ServerException(message: 'Failed to get session token');
       }
-    } catch (e) {
-      // If an unexpected error occurs, print the type of the error
-      log(
-        "Error with getSessionToken: $e, Error type: ${e.runtimeType}",
-      );
+    } catch (error, stackTrace) {
+      log('Error with getSessionToken',
+          error: error, stackTrace: stackTrace);
       throw const ServerException(message: 'Failed to get session token');
     }
   }
