@@ -4,7 +4,7 @@ import '../../utils/env/env.dart';
 
 Future<void> setupSupabase() async {
   await Supabase.initialize(
-    url: 'https://ppeguofryornsywpyxel.supabase.co',
+    url: 'https://lsgcqrjglpfjtzotlogp.supabase.co',
     anonKey: Env.anonKey,
   );
 }
