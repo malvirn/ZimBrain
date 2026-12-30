@@ -1,30 +1,35 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:supaquiz/main.dart';
+import 'package:supaquiz/features/auth/presentation/pages/auth_page.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  Future<void> pumpAuthPage(WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: AuthPage(),
+      ),
+    );
+  }
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('requires an email and password', (tester) async {
+    await pumpAuthPage(tester);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.text('Sign In').last);
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Please enter an email'), findsOneWidget);
+    expect(find.text('Please enter a password'), findsOneWidget);
+  });
+
+  testWidgets('rejects an invalid email address', (tester) async {
+    await pumpAuthPage(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'not-an-email');
+    await tester.enterText(find.byType(TextFormField).at(1), 'password123');
+    await tester.tap(find.text('Sign In').last);
+    await tester.pump();
+
+    expect(find.text('Please enter a valid email address'), findsOneWidget);
   });
 }
