@@ -14,6 +14,7 @@ class QuizProvider extends ChangeNotifier {
   QuizModel? quiz;
   QuizInfoModel quizInfo = QuizInfoModel.empty();
   Failure? failure;
+  final List<String?> _answers = [];
 
   QuizProvider({
     this.quiz,
@@ -41,18 +42,20 @@ class QuizProvider extends ChangeNotifier {
         this.failure = failure;
         quiz = null;
         quizInfo = QuizInfoModel.empty();
-
+        _answers.clear();
         notifyListeners();
       },
-      (quiz) {
-        this.quiz = quiz;
+      (loadedQuiz) {
+        quiz = loadedQuiz;
+        _answers
+          ..clear()
+          ..addAll(List<String?>.filled(loadedQuiz.questions.length, null));
         quizInfo = QuizInfoModel.empty().copyWith(
           time: Stopwatch()..start(),
+          name: 'Random',
         );
         failure = null;
-
         _generateAnswers();
-
         notifyListeners();
       },
     );
@@ -60,45 +63,91 @@ class QuizProvider extends ChangeNotifier {
 
   void setQuiz(QuizModel quiz, {String name = 'Random'}) {
     this.quiz = quiz;
+    _answers
+      ..clear()
+      ..addAll(List<String?>.filled(quiz.questions.length, null));
     quizInfo = QuizInfoModel.empty().copyWith(
       time: Stopwatch()..start(),
       name: name,
     );
     failure = null;
-
     _generateAnswers();
-
     notifyListeners();
   }
 
-  /// Upload the quiz to the database, and reset the local quiz.
-  /// This also will update the points in the database, based on the total points of quiz info
-  /// If an error occurs, it will be stored in the [failure] property.
-  Future<void> uploadQuizToDatabase() async {
-    if (quiz == null) {
-      failure = ServerFailure(
-        errorMessage: "No quiz to upload",
-      );
+  /// Records the selected option. Remote quiz correctness is intentionally
+  /// unknown to the client and is calculated by Supabase at submission time.
+  void answerCurrentQuestion(String? answer) {
+    final currentIndex = quizInfo.currentQuestion;
+    final currentQuiz = quiz;
+    if (currentQuiz == null || currentIndex >= currentQuiz.questions.length) {
       return;
     }
 
-    final failureOrQuiz = await QuizRepositoryImpl(
-      remoteDataSource: QuizRemoteDataSourceImpl(
-        dio: Dio(),
-      ),
+    _answers[currentIndex] = answer;
+
+    var correct = quizInfo.correct;
+    var incorrect = quizInfo.incorrect;
+    var skipped = quizInfo.skipped;
+    var totalPoints = quizInfo.totalPoints;
+
+    if (answer == null) {
+      skipped++;
+    } else if (currentQuiz.attemptId == null) {
+      final isCorrect =
+          answer == currentQuiz.questions[currentIndex].correctAnswer;
+      if (isCorrect) {
+        correct++;
+        totalPoints += 2;
+      } else {
+        incorrect++;
+        totalPoints--;
+      }
+    }
+
+    quizInfo = quizInfo.copyWith(
+      currentQuestion: currentIndex + 1,
+      correct: correct,
+      incorrect: incorrect,
+      skipped: skipped,
+      totalPoints: totalPoints,
+    );
+    notifyListeners();
+  }
+
+  /// Sends only answer selections. Supabase calculates and stores the score.
+  Future<void> uploadQuizToDatabase() async {
+    final currentQuiz = quiz;
+    if (currentQuiz == null) {
+      failure = ServerFailure(errorMessage: 'No quiz to submit.');
+      notifyListeners();
+      return;
+    }
+
+    // Locally created practice quizzes are not eligible for leaderboard points.
+    if (currentQuiz.attemptId == null) {
+      failure = null;
+      return;
+    }
+
+    final failureOrResult = await QuizRepositoryImpl(
+      remoteDataSource: QuizRemoteDataSourceImpl(dio: Dio()),
     ).uploadQuizToDatabase(
-      quiz: quiz!,
+      quiz: currentQuiz,
       quizInfo: quizInfo,
+      answers: List<String?>.unmodifiable(_answers),
     );
 
-    failureOrQuiz.fold(
+    failureOrResult.fold(
       (failure) {
         this.failure = failure;
       },
-      (quiz) {
+      (verifiedResult) {
+        quizInfo = verifiedResult;
         failure = null;
       },
     );
+    notifyListeners();
   }
 
   void updateQuizInfo({
@@ -119,16 +168,14 @@ class QuizProvider extends ChangeNotifier {
       skipped: skipped,
       currentQuestion: currentQuestion,
     );
-
     notifyListeners();
   }
 
   void _generateAnswers() {
-    if (quiz == null) {
-      return;
-    }
+    final currentQuiz = quiz;
+    if (currentQuiz == null) return;
 
-    for (QuestionModel question in quiz!.questions) {
+    for (final question in currentQuiz.questions) {
       question.generateAnswers();
     }
   }
