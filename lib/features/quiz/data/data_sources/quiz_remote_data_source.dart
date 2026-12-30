@@ -1,7 +1,6 @@
 import 'dart:developer';
 
 import 'package:dio/dio.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/utils/constants/strings.dart';
 import '../../../../core/utils/errors/exeptions.dart';
