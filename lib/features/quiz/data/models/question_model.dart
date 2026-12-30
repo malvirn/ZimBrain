@@ -51,11 +51,15 @@ class QuestionModel {
   factory QuestionModel.fromJson(Map<String, dynamic> source) {
     final rawAnswers = source['answers'];
     final rawIncorrectAnswers = source['incorrect_answers'];
+    final categoryValue = source['category'].toString();
+    final category = RegExp(r'^\d+$').hasMatch(categoryValue)
+        ? QuizCategory.fromId(categoryValue)
+        : QuizCategory.fromValue(categoryValue);
 
     return QuestionModel(
       type: QuizType.fromValue(source['type'] as String),
       difficulty: QuizDifficulty.fromValue(source['difficulty'] as String),
-      category: QuizCategory.fromId(source['category'].toString()),
+      category: category,
       question: source['question'] as String,
       correctAnswer: source['correct_answer'] as String? ?? '',
       incorrectAnswers: rawIncorrectAnswers is List
