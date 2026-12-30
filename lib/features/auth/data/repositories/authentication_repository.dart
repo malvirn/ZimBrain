@@ -41,24 +41,12 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
     required BuildContext context,
   }) async {
     try {
-      final response = await supabase.auth.signInWithPassword(
+      await supabase.auth.signInWithPassword(
         email: email.trim(),
         password: password,
       );
-
-      if (response.user != null) {
-        await _ensureUserProfile(response.user!);
-      }
     } on AuthException catch (error) {
       _showAuthError(context, error);
-    } on PostgrestException catch (error, stackTrace) {
-      log('Signed in, but profile setup failed',
-          error: error, stackTrace: stackTrace);
-      if (context.mounted) {
-        context.showSnackBar(
-          message: 'Signed in, but your profile could not be loaded.',
-        );
-      }
     } catch (error, stackTrace) {
       log('Sign-in failed', error: error, stackTrace: stackTrace);
       if (context.mounted) {
@@ -81,8 +69,7 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
         data: {'username': username.trim()},
       );
 
-      final user = response.user;
-      if (user == null) {
+      if (response.user == null) {
         if (context.mounted) {
           context.showSnackBar(
             message: 'We could not complete registration. Please try again.',
@@ -91,8 +78,8 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
         return;
       }
 
-      // Email-confirmation sign-ups have no session yet. The profile is
-      // created safely on the user's first successful sign-in.
+      // The database creates the profile from the Auth user trigger, including
+      // when email confirmation means no session is returned yet.
       if (response.session == null) {
         if (context.mounted) {
           context.showSnackBar(
@@ -104,8 +91,6 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
         return;
       }
 
-      await _ensureUserProfile(user);
-
       if (context.mounted) {
         context.showSnackBar(
           message: 'Your account has been created.',
@@ -115,15 +100,6 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
       }
     } on AuthException catch (error) {
       _showAuthError(context, error);
-    } on PostgrestException catch (error, stackTrace) {
-      log('Profile creation failed', error: error, stackTrace: stackTrace);
-      if (context.mounted) {
-        context.showSnackBar(
-          message:
-              'Your account was created, but its profile could not be saved. '
-              'Please contact support.',
-        );
-      }
     } catch (error, stackTrace) {
       log('Sign-up failed', error: error, stackTrace: stackTrace);
       if (context.mounted) {
@@ -132,23 +108,6 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
         );
       }
     }
-  }
-
-  Future<void> _ensureUserProfile(User user) async {
-    final metadataUsername = user.userMetadata?['username'];
-    final username = metadataUsername is String && metadataUsername.isNotEmpty
-        ? metadataUsername
-        : (user.email?.split('@').first ?? 'user');
-
-    await supabase.from('users').upsert(
-      {
-        'user_id': user.id,
-        'username': username,
-        'quizzes': [],
-      },
-      onConflict: 'user_id',
-      ignoreDuplicates: true,
-    );
   }
 
   @override
@@ -170,7 +129,8 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
     } on AuthException catch (error) {
       _showAuthError(context, error);
     } catch (error, stackTrace) {
-      log('Password reset request failed', error: error, stackTrace: stackTrace);
+      log('Password reset request failed',
+          error: error, stackTrace: stackTrace);
       if (context.mounted) {
         context.showSnackBar(
           message: 'Unable to request a password reset. Please try again.',
