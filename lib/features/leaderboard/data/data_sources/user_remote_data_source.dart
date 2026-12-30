@@ -14,22 +14,16 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
   @override
   Future<List<UserModel>> getUsers() async {
     try {
-      List<UserModel> users = [];
-
-      final response = await supabase.from('users').select();
-      users = response.map((user) => UserModel.fromMap(user)).toList();
-
-      return users;
-    } on PostgrestException catch (e) {
-      throw ServerException(message: e.message);
-    } on TypeError catch (e) {
-      log(e.stackTrace.toString());
+      final response = await supabase.from('leaderboard').select();
+      return response.map((user) => UserModel.fromMap(user)).toList();
+    } on PostgrestException catch (error) {
+      throw ServerException(message: error.message);
+    } on TypeError catch (error) {
+      log(error.stackTrace.toString());
       throw const ServerException(message: 'Error with getting users.');
-    } catch (e) {
-      // If an unexpected error occurs, print the type of the error
-      log("Error with getting users: ${e.runtimeType}");
-      log("Error: $e");
-
+    } catch (error, stackTrace) {
+      log('Error with getting users',
+          error: error, stackTrace: stackTrace);
       throw const ServerException();
     }
   }
