@@ -3,6 +3,18 @@ import '../enums/quiz_categories.dart';
 import '../enums/quiz_difficulty.dart';
 import '../enums/quiz_type.dart';
 
+List<String> _formatAnswers(
+  List<dynamic> values, {
+  required bool base64Encoded,
+}) {
+  const letters = ['A', 'B', 'C', 'D'];
+  return List<String>.generate(values.length, (index) {
+    final value = values[index] as String;
+    final decoded = base64Encoded ? decodeString(value) : value;
+    return '(${letters[index]}) $decoded';
+  });
+}
+
 class QuestionModel {
   final QuizType type;
   final QuizDifficulty difficulty;
@@ -43,7 +55,7 @@ class QuestionModel {
               .toList()
           : const [],
     )..answers = rawAnswers is List
-        ? rawAnswers.map((value) => decodeString(value as String)).toList()
+        ? _formatAnswers(rawAnswers, base64Encoded: true)
         : null;
   }
 
@@ -65,8 +77,9 @@ class QuestionModel {
       incorrectAnswers: rawIncorrectAnswers is List
           ? List<String>.from(rawIncorrectAnswers)
           : const [],
-    )..answers =
-        rawAnswers is List ? List<String>.from(rawAnswers) : null;
+    )..answers = rawAnswers is List
+        ? _formatAnswers(rawAnswers, base64Encoded: false)
+        : null;
   }
 
   Map<String, dynamic> toMap() {
