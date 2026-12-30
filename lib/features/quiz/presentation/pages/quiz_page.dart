@@ -22,13 +22,34 @@ class QuizPage extends HookWidget {
     if (quizProvider.quizInfo.currentQuestion >=
         (quizProvider.quiz?.questions.length ?? 0)) {
       return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
+        body: Center(child: CircularProgressIndicator()),
       );
     }
 
     final selectedAnswer = useState<String>('');
+    final isFinishing = useState(false);
+
+    Future<void> advance(String? answer) async {
+      if (isFinishing.value) return;
+
+      final provider = context.read<QuizProvider>();
+      provider.answerCurrentQuestion(answer);
+      selectedAnswer.value = '';
+
+      if (provider.quizInfo.currentQuestion >=
+          provider.quiz!.questions.length) {
+        isFinishing.value = true;
+        provider.quizInfo.time?.stop();
+        await provider.uploadQuizToDatabase();
+
+        if (context.mounted) {
+          await context.replaceRoute(const QuizEndRoute());
+        }
+      }
+    }
+
+    final currentQuestion =
+        quizProvider.quiz!.questions[quizProvider.quizInfo.currentQuestion];
 
     return Scaffold(
       body: SafeArea(
@@ -54,13 +75,11 @@ class QuizPage extends HookWidget {
                       ),
                     ),
                     InfoBox(
-                      child: Text(
-                        "${quizProvider.quiz?.questions[quizProvider.quizInfo.currentQuestion].difficulty.name}",
-                      ),
+                      child: Text(currentQuestion.difficulty.name),
                     ),
                     InfoBox(
                       child: Text(
-                        "Points: ${quizProvider.quizInfo.totalPoints}",
+                        "Answered: ${quizProvider.quizInfo.currentQuestion}",
                       ),
                     ),
                   ],
@@ -68,13 +87,11 @@ class QuizPage extends HookWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: kHugePadding),
                   child: Text(
-                    "${quizProvider.quiz?.questions[quizProvider.quizInfo.currentQuestion].question}",
+                    currentQuestion.question,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
                 ),
-                ...quizProvider.quiz!
-                    .questions[quizProvider.quizInfo.currentQuestion].answers!
-                    .map(
+                ...currentQuestion.answers!.map(
                   (answer) => Padding(
                     padding: const EdgeInsets.only(bottom: kDefaultPadding),
                     child: AnswerContainer(
@@ -89,73 +106,22 @@ class QuizPage extends HookWidget {
                 const Spacer(),
                 CustomElevatedButton(
                   onPressed: () async {
-                    if (selectedAnswer.value.isEmpty) {
-                      return;
-                    }
-
-                    final currentInfo = quizProvider.quizInfo;
-
-                    final isCorrect = selectedAnswer.value.substring(4) ==
-                        quizProvider
-                            .quiz
-                            ?.questions[quizProvider.quizInfo.currentQuestion]
-                            .correctAnswer;
-
-                    context.read<QuizProvider>().updateQuizInfo(
-                          currentQuestion: currentInfo.currentQuestion + 1,
-                          correct: isCorrect
-                              ? currentInfo.correct + 1
-                              : currentInfo.correct,
-                          incorrect: !isCorrect
-                              ? currentInfo.incorrect + 1
-                              : currentInfo.incorrect,
-                          totalPoints: isCorrect
-                              ? currentInfo.totalPoints + 2
-                              : currentInfo.totalPoints - 1,
-                        );
-
-                    selectedAnswer.value = '';
-
-                    // If we are at the last question, go to the end route
-                    if (context.read<QuizProvider>().quizInfo.currentQuestion >=
-                        quizProvider.quiz!.questions.length) {
-                      // Stop timer
-                      context.read<QuizProvider>().quizInfo.time?.stop();
-
-                      // Navigate to end route
-                      await context.replaceRoute(const QuizEndRoute());
-                    }
+                    if (selectedAnswer.value.isEmpty) return;
+                    await advance(selectedAnswer.value.substring(4));
                   },
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text("Next",
-                          style: Theme.of(context).textTheme.bodyLarge),
+                      Text(
+                        isFinishing.value ? "Submitting..." : "Next",
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: kDefaultPadding),
                 CustomElevatedButton(
-                  onPressed: () async {
-                    final currentInfo = quizProvider.quizInfo;
-
-                    context.read<QuizProvider>().updateQuizInfo(
-                          currentQuestion: currentInfo.currentQuestion + 1,
-                          skipped: currentInfo.skipped + 1,
-                        );
-
-                    selectedAnswer.value = '';
-
-                    // If we are at the last question, go to the end route
-                    if (context.read<QuizProvider>().quizInfo.currentQuestion >=
-                        quizProvider.quiz!.questions.length) {
-                      // Stop timer
-                      context.read<QuizProvider>().quizInfo.time?.stop();
-
-                      // Navigate to end route
-                      await context.replaceRoute(const QuizEndRoute());
-                    }
-                  },
+                  onPressed: () => advance(null),
                   color: Colors.white,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
