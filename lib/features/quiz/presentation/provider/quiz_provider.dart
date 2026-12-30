@@ -75,8 +75,7 @@ class QuizProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Records the selected option. Remote quiz correctness is intentionally
-  /// unknown to the client and is calculated by Supabase at submission time.
+  /// Records an answer. Remote quiz correctness is calculated by Supabase.
   void answerCurrentQuestion(String? answer) {
     final currentIndex = quizInfo.currentQuestion;
     final currentQuiz = quiz;
@@ -124,7 +123,7 @@ class QuizProvider extends ChangeNotifier {
       return;
     }
 
-    // Locally created practice quizzes are not eligible for leaderboard points.
+    // Locally created practice quizzes do not award leaderboard points.
     if (currentQuiz.attemptId == null) {
       failure = null;
       return;
