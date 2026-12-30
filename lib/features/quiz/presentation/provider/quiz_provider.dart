@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/utils/errors/failure.dart';
 import '../../../../core/utils/resources/session_token.dart';
 import '../../data/data_sources/quiz_remote_data_source.dart';
-import '../../data/models/question_model.dart';
 import '../../data/models/quiz_info_model.dart';
 import '../../data/models/quiz_model.dart';
 import '../../data/params/quiz_params.dart';
