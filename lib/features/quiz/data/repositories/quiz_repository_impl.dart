@@ -12,9 +12,10 @@ abstract class QuizRepository {
     required QuizParams params,
   });
 
-  Future<Either<Failure, QuizModel>> uploadQuizToDatabase({
+  Future<Either<Failure, QuizInfoModel>> uploadQuizToDatabase({
     required QuizModel quiz,
     required QuizInfoModel quizInfo,
+    required List<String?> answers,
   });
 
   Future<Either<Failure, void>> loadSessionToken();
@@ -33,29 +34,33 @@ class QuizRepositoryImpl implements QuizRepository {
   }) async {
     try {
       final quiz = await remoteDataSource.getQuiz(params: params);
-
       return Right(quiz);
-    } on ServerException catch (e) {
+    } on ServerException catch (error) {
       return Left(
         ServerFailure(
-          errorMessage: e.message ?? 'Failed to fetch quiz from the server.',
+          errorMessage: error.message ?? 'Failed to fetch quiz from the server.',
         ),
       );
     }
   }
 
   @override
-  Future<Either<Failure, QuizModel>> uploadQuizToDatabase({
+  Future<Either<Failure, QuizInfoModel>> uploadQuizToDatabase({
     required QuizModel quiz,
     required QuizInfoModel quizInfo,
+    required List<String?> answers,
   }) async {
     try {
-      final result = await remoteDataSource.uploadQuizToDatabase(quiz: quiz, quizInfo: quizInfo);
+      final result = await remoteDataSource.uploadQuizToDatabase(
+        quiz: quiz,
+        quizInfo: quizInfo,
+        answers: answers,
+      );
       return Right(result);
-    } on ServerException catch (e) {
+    } on ServerException catch (error) {
       return Left(
         ServerFailure(
-          errorMessage: e.message ?? 'Failed to upload quiz to the server.',
+          errorMessage: error.message ?? 'Failed to upload quiz to the server.',
         ),
       );
     }
@@ -65,15 +70,14 @@ class QuizRepositoryImpl implements QuizRepository {
   Future<Either<Failure, void>> loadSessionToken() async {
     try {
       await remoteDataSource.loadSessionToken();
-
       return const Right(null);
-    } on ServerException catch (e) {
+    } on ServerException catch (error) {
       return Left(
         ServerFailure(
-          errorMessage: e.message ?? 'Failed to load session token.',
+          errorMessage: error.message ?? 'Failed to load session token.',
         ),
       );
-    } catch (e) {
+    } catch (error) {
       return Left(
         ServerFailure(
           errorMessage: 'Failed to load session token.',
