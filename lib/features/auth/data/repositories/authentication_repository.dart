@@ -3,7 +3,6 @@ import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../../core/utils/errors/exeptions.dart';
 import '../../../../core/utils/extensions/snack_bar_extension.dart';
 import '../../../../core/utils/resources/supabase.dart';
 
@@ -20,15 +19,18 @@ abstract class AuthenticationRepository {
     required String username,
     required BuildContext context,
   });
+
+  Future<void> resetPassword({
+    required String email,
+    required BuildContext context,
+  });
 }
 
 class AuthenticationRepositoryImpl implements AuthenticationRepository {
   static final AuthenticationRepositoryImpl _instance =
       AuthenticationRepositoryImpl._internal();
 
-  factory AuthenticationRepositoryImpl() {
-    return _instance;
-  }
+  factory AuthenticationRepositoryImpl() => _instance;
 
   AuthenticationRepositoryImpl._internal();
 
@@ -40,15 +42,16 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
   }) async {
     try {
       await supabase.auth.signInWithPassword(
-        email: email,
+        email: email.trim(),
         password: password,
       );
-    } on AuthApiException catch (e) {
+    } on AuthException catch (error) {
+      _showAuthError(context, error);
+    } catch (error, stackTrace) {
+      log('Sign-in failed', error: error, stackTrace: stackTrace);
       if (context.mounted) {
-        context.showSnackBar(message: e.message);
+        context.showSnackBar(message: 'Unable to sign in. Please try again.');
       }
-    } catch (e) {
-      log("Failed to authenticate: $e, Error type: ${e.runtimeType}");
     }
   }
 
@@ -61,40 +64,106 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
   }) async {
     try {
       final response = await supabase.auth.signUp(
-        email: email,
+        email: email.trim(),
         password: password,
-        data: {"username": username},
+        data: {'username': username.trim()},
       );
 
-      await _createEntryInDatabase(response);
-    } on AuthApiException catch (e) {
-      if (context.mounted) {
-        context.showSnackBar(message: e.message);
+      final user = response.user;
+      if (user == null) {
+        if (context.mounted) {
+          context.showSnackBar(
+            message: 'We could not complete registration. Please try again.',
+          );
+        }
+        return;
       }
-    } on ServerException catch (e) {
-      if (context.mounted) {
-        context.showSnackBar(message: e.message ?? 'Server Error');
+
+      // With email confirmation enabled Supabase returns a user without a
+      // session. The profile must be created after confirmation/sign-in.
+      if (response.session == null) {
+        if (context.mounted) {
+          context.showSnackBar(
+            message: 'Account created. Check your email to confirm it.',
+            background: Colors.green,
+            foreground: Colors.white,
+          );
+        }
+        return;
       }
-    } catch (e) {
-      log("Failed to authenticate: $e, Error type: ${e.runtimeType}");
+
+      await supabase.from('users').insert({
+        'user_id': user.id,
+        'username': user.userMetadata?['username'] ?? username.trim(),
+        'quizzes': [],
+      });
+
+      if (context.mounted) {
+        context.showSnackBar(
+          message: 'Your account has been created.',
+          background: Colors.green,
+          foreground: Colors.white,
+        );
+      }
+    } on AuthException catch (error) {
+      _showAuthError(context, error);
+    } on PostgrestException catch (error, stackTrace) {
+      log('Profile creation failed', error: error, stackTrace: stackTrace);
+      if (context.mounted) {
+        context.showSnackBar(
+          message:
+              'Your account was created, but its profile could not be saved. '
+              'Please contact support.',
+        );
+      }
+    } catch (error, stackTrace) {
+      log('Sign-up failed', error: error, stackTrace: stackTrace);
+      if (context.mounted) {
+        context.showSnackBar(
+          message: 'Unable to complete registration. Please try again.',
+        );
+      }
     }
   }
 
-  /// Onyl used when signing up
-  Future<void> _createEntryInDatabase(AuthResponse response) async {
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required BuildContext context,
+  }) async {
     try {
-      await supabase.from('users').insert({
-        'user_id': response.user!.id,
-        'username': response.user!.userMetadata!['username'],
-        'quizzes': [],
-      });
-    } on PostgrestException catch (e) {
-      throw ServerException(message: e.message);
-    } catch (e) {
-      // If an unexpected error occurs, print the type of the error
-      log(
-        "Error with _createEntryInDatabase: $e, Error type: ${e.runtimeType}",
-      );
+      await supabase.auth.resetPasswordForEmail(email.trim());
+      if (context.mounted) {
+        context.showSnackBar(
+          message:
+              'If an account exists for that email, a password reset link '
+              'will be sent.',
+          background: Colors.green,
+          foreground: Colors.white,
+        );
+      }
+    } on AuthException catch (error) {
+      _showAuthError(context, error);
+    } catch (error, stackTrace) {
+      log('Password reset request failed', error: error, stackTrace: stackTrace);
+      if (context.mounted) {
+        context.showSnackBar(
+          message: 'Unable to request a password reset. Please try again.',
+        );
+      }
     }
+  }
+
+  void _showAuthError(BuildContext context, AuthException error) {
+    if (!context.mounted) return;
+
+    final statusCode = error.statusCode;
+    final message = statusCode == '429' ||
+            error.message.toLowerCase().contains('rate limit') ||
+            error.message.toLowerCase().contains('too many requests')
+        ? 'Too many attempts. Please wait a little before trying again.'
+        : 'Authentication failed. Check your details and try again.';
+
+    context.showSnackBar(message: message);
   }
 }
