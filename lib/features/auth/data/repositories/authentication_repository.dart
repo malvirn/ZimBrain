@@ -13,10 +13,21 @@ abstract class AuthenticationRepository {
     required BuildContext context,
   });
 
-  Future<void> signUp({
+  Future<bool> signUp({
     required String email,
     required String password,
     required String username,
+    required BuildContext context,
+  });
+
+  Future<bool> verifySignupCode({
+    required String email,
+    required String code,
+    required BuildContext context,
+  });
+
+  Future<void> resendSignupCode({
+    required String email,
     required BuildContext context,
   });
 
@@ -56,7 +67,7 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
   }
 
   @override
-  Future<void> signUp({
+  Future<bool> signUp({
     required String email,
     required String password,
     required String username,
@@ -75,25 +86,65 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
             message: 'We could not complete registration. Please try again.',
           );
         }
-        return;
+        return false;
       }
 
-      // The database creates the profile from the Auth user trigger, including
-      // when email confirmation means no session is returned yet.
-      if (response.session == null) {
-        if (context.mounted) {
-          context.showSnackBar(
-            message: 'Account created. Check your email to confirm it.',
-            background: Colors.green,
-            foreground: Colors.white,
-          );
-        }
-        return;
-      }
-
+      // A null session means Supabase is waiting for email verification.
+      return response.session == null;
+    } on AuthException catch (error) {
+      _showAuthError(context, error);
+      return false;
+    } catch (error, stackTrace) {
+      log('Sign-up failed', error: error, stackTrace: stackTrace);
       if (context.mounted) {
         context.showSnackBar(
-          message: 'Your account has been created.',
+          message: 'Unable to complete registration. Please try again.',
+        );
+      }
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> verifySignupCode({
+    required String email,
+    required String code,
+    required BuildContext context,
+  }) async {
+    try {
+      await supabase.auth.verifyOTP(
+        email: email.trim(),
+        token: code.trim(),
+        type: OtpType.email,
+      );
+      return true;
+    } on AuthException catch (error) {
+      _showAuthError(context, error);
+      return false;
+    } catch (error, stackTrace) {
+      log('Email verification failed', error: error, stackTrace: stackTrace);
+      if (context.mounted) {
+        context.showSnackBar(
+          message: 'Unable to verify the code. Please try again.',
+        );
+      }
+      return false;
+    }
+  }
+
+  @override
+  Future<void> resendSignupCode({
+    required String email,
+    required BuildContext context,
+  }) async {
+    try {
+      await supabase.auth.resend(
+        type: OtpType.signup,
+        email: email.trim(),
+      );
+      if (context.mounted) {
+        context.showSnackBar(
+          message: 'A new verification code has been sent.',
           background: Colors.green,
           foreground: Colors.white,
         );
@@ -101,10 +152,11 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
     } on AuthException catch (error) {
       _showAuthError(context, error);
     } catch (error, stackTrace) {
-      log('Sign-up failed', error: error, stackTrace: stackTrace);
+      log('Resending signup code failed',
+          error: error, stackTrace: stackTrace);
       if (context.mounted) {
         context.showSnackBar(
-          message: 'Unable to complete registration. Please try again.',
+          message: 'Unable to resend the code. Please try again later.',
         );
       }
     }
