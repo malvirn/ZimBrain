@@ -27,5 +27,14 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Create temporary CI environment
+        run: printf 'anonKey=ci-placeholder\n' > .env
+
+      - name: Generate environment code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Build web application
+        run: flutter build web --release
+
       - name: Run tests
         run: flutter test
