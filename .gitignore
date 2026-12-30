@@ -42,7 +42,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Local environment configuration
 .env
-lib/src/utils/env/env.g.dartlib/core/utils/env/env.g.dart
-
 /lib/core/utils/env/env.g.dart
