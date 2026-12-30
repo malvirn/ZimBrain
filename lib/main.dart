@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 // ignore: depend_on_referenced_packages
@@ -8,8 +10,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/router/app_router.dart';
 import 'core/config/supabase/setup.dart';
 import 'core/config/themes/app_theme.dart';
-import 'features/about/data/app_package_info.dart';
 import 'core/utils/resources/supabase.dart';
+import 'features/about/data/app_package_info.dart';
 import 'features/leaderboard/presentation/provider/user_provider.dart';
 import 'features/quiz/presentation/provider/quiz_provider.dart';
 
@@ -27,7 +29,6 @@ Future<void> main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
@@ -42,16 +43,13 @@ class MyApp extends StatelessWidget {
       child: MaterialApp.router(
         title: 'SupaQuiz',
         theme: AppTheme.lightTheme,
-        // darkTheme: AppTheme.darkTheme,
         routerConfig: appRouter.config(),
       ),
     );
   }
 }
 
-@RoutePage(
-  name: "HomeRoute",
-)
+@RoutePage(name: 'HomeRoute')
 class Home extends StatefulWidget {
   const Home({super.key});
 
@@ -60,49 +58,45 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
+  late final StreamSubscription<AuthState> _authSubscription;
+
   @override
   void initState() {
     super.initState();
 
-    // If user is not signed in, send to auth page
-    if (supabase.auth.currentUser == null) {
-      appRouter.replaceAll([
-        const AuthRoute(),
-      ]);
-    } else {
-      appRouter.replaceAll([
-        const SkeletonRoute(),
-      ]);
-    }
+    _routeForCurrentSession();
 
-    supabase.auth.onAuthStateChange.listen((data) {
-      if (data.event == AuthChangeEvent.initialSession) {
-        if (supabase.auth.currentUser == null) {
-          appRouter.replaceAll([
-            const AuthRoute(),
-          ]);
-        } else {
-          appRouter.replaceAll([
-            const SkeletonRoute(),
-          ]);
-        }
-      }
-
-      // If user signed in, send to skeleton page
-      if (data.event == AuthChangeEvent.signedIn) {
-        appRouter.replaceAll([
-          const SkeletonRoute(),
-        ]);
-      }
-
-      // If user signed out, send to auth page
-      if (data.event == AuthChangeEvent.signedOut ||
-          data.event == AuthChangeEvent.userDeleted) {
-        appRouter.replaceAll([
-          const AuthRoute(),
-        ]);
+    _authSubscription = supabase.auth.onAuthStateChange.listen((state) {
+      switch (state.event) {
+        case AuthChangeEvent.signedIn:
+          appRouter.replaceAll([const SkeletonRoute()]);
+          break;
+        case AuthChangeEvent.signedOut:
+        case AuthChangeEvent.userDeleted:
+          appRouter.replaceAll([const AuthRoute()]);
+          break;
+        case AuthChangeEvent.initialSession:
+        case AuthChangeEvent.passwordRecovery:
+        case AuthChangeEvent.tokenRefreshed:
+        case AuthChangeEvent.userUpdated:
+        case AuthChangeEvent.mfaChallengeVerified:
+          break;
       }
     });
+  }
+
+  void _routeForCurrentSession() {
+    if (supabase.auth.currentSession == null) {
+      appRouter.replaceAll([const AuthRoute()]);
+    } else {
+      appRouter.replaceAll([const SkeletonRoute()]);
+    }
+  }
+
+  @override
+  void dispose() {
+    _authSubscription.cancel();
+    super.dispose();
   }
 
   @override
