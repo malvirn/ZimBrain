@@ -41,7 +41,7 @@ class MyApp extends StatelessWidget {
         ),
       ],
       child: MaterialApp.router(
-        title: 'SupaQuiz',
+        title: 'ZimBrain',
         theme: AppTheme.lightTheme,
         routerConfig: appRouter.config(),
       ),
