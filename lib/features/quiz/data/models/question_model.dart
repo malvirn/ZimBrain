@@ -22,42 +22,47 @@ class QuestionModel {
     required this.incorrectAnswers,
   });
 
-  /// Use this when loading data from open trivia api
+  /// Loads questions returned by the authenticated quiz-start endpoint.
+  /// Correct answers are deliberately not sent to the client.
   factory QuestionModel.fromMap(Map<String, dynamic> map) {
+    final rawAnswers = map['answers'];
+    final rawIncorrectAnswers = map['incorrect_answers'];
+
     return QuestionModel(
-      type: QuizType.fromValue(
-        decodeString(map['type'] as String),
-      ),
-      difficulty: QuizDifficulty.fromValue(
-        decodeString(map['difficulty'] as String),
-      ),
-      category: QuizCategory.fromValue(
-        decodeString(map['category'] as String),
-      ),
+      type: QuizType.fromValue(decodeString(map['type'] as String)),
+      difficulty:
+          QuizDifficulty.fromValue(decodeString(map['difficulty'] as String)),
+      category: QuizCategory.fromValue(decodeString(map['category'] as String)),
       question: decodeString(map['question'] as String),
-      correctAnswer: decodeString(map['correct_answer'] as String),
-      incorrectAnswers: List<String>.from(
-        (map['incorrect_answers'] as List).map(
-          (e) => decodeString(e as String),
-        ),
-      ),
-    );
+      correctAnswer: map['correct_answer'] is String
+          ? decodeString(map['correct_answer'] as String)
+          : '',
+      incorrectAnswers: rawIncorrectAnswers is List
+          ? rawIncorrectAnswers
+              .map((value) => decodeString(value as String))
+              .toList()
+          : const [],
+    )..answers = rawAnswers is List
+        ? rawAnswers.map((value) => decodeString(value as String)).toList()
+        : null;
   }
 
-  /// Use this when loading data from supabase database
+  /// Loads a question stored in a public quiz history record.
   factory QuestionModel.fromJson(Map<String, dynamic> source) {
+    final rawAnswers = source['answers'];
+    final rawIncorrectAnswers = source['incorrect_answers'];
+
     return QuestionModel(
       type: QuizType.fromValue(source['type'] as String),
       difficulty: QuizDifficulty.fromValue(source['difficulty'] as String),
-      category: QuizCategory.fromId(source['category'] as String),
+      category: QuizCategory.fromId(source['category'].toString()),
       question: source['question'] as String,
-      correctAnswer: source['correct_answer'] as String,
-      incorrectAnswers: List<String>.from(
-        (source['incorrect_answers'] as List).map(
-          (x) => x as String,
-        ),
-      ),
-    );
+      correctAnswer: source['correct_answer'] as String? ?? '',
+      incorrectAnswers: rawIncorrectAnswers is List
+          ? List<String>.from(rawIncorrectAnswers)
+          : const [],
+    )..answers =
+        rawAnswers is List ? List<String>.from(rawAnswers) : null;
   }
 
   Map<String, dynamic> toMap() {
@@ -72,32 +77,22 @@ class QuestionModel {
   }
 
   void generateAnswers() {
-    if (answers != null) {
+    if (answers != null && answers!.isNotEmpty) {
       return;
     }
 
-    // If it is a true / false question, do not shuffle
     if (incorrectAnswers.length + 1 <= 2) {
       answers = [
-        "(A) True",
-        "(B) False",
+        '(A) True',
+        '(B) False',
       ];
       return;
     }
 
-    final List<String> letters = [
-      'A',
-      'B',
-      'C',
-      'D',
-    ];
+    const letters = ['A', 'B', 'C', 'D'];
+    answers = [...incorrectAnswers, correctAnswer]..shuffle();
 
-    answers = [
-      ...incorrectAnswers,
-      correctAnswer,
-    ]..shuffle();
-
-    for (int i = 0; i < answers!.length; i++) {
+    for (var i = 0; i < answers!.length; i++) {
       answers![i] = '(${letters[i]}) ${answers![i]}';
     }
   }
