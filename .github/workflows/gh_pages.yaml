@@ -14,17 +14,27 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Setup Flutter
-        run: |
-          git clone https://github.com/flutter/flutter.git --depth 1 -b stable _flutter
-          echo "${GITHUB_WORKSPACE}/_flutter/bin" >> ${GITHUB_PATH}
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
-      - name: Install
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate Envied environment
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          flutter config --enable-web
-          flutter pub get
+          if [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Add the SUPABASE_ANON_KEY repository secret before deploying GitHub Pages."
+            exit 1
+          fi
+          printf 'anonKey=%s\n' "$SUPABASE_ANON_KEY" > .env
+          dart run build_runner build --delete-conflicting-outputs
 
       - name: Build
         run: flutter build web --release
