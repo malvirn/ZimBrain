@@ -41,12 +41,24 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
     required BuildContext context,
   }) async {
     try {
-      await supabase.auth.signInWithPassword(
+      final response = await supabase.auth.signInWithPassword(
         email: email.trim(),
         password: password,
       );
+
+      if (response.user != null) {
+        await _ensureUserProfile(response.user!);
+      }
     } on AuthException catch (error) {
       _showAuthError(context, error);
+    } on PostgrestException catch (error, stackTrace) {
+      log('Signed in, but profile setup failed',
+          error: error, stackTrace: stackTrace);
+      if (context.mounted) {
+        context.showSnackBar(
+          message: 'Signed in, but your profile could not be loaded.',
+        );
+      }
     } catch (error, stackTrace) {
       log('Sign-in failed', error: error, stackTrace: stackTrace);
       if (context.mounted) {
@@ -79,8 +91,8 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
         return;
       }
 
-      // With email confirmation enabled Supabase returns a user without a
-      // session. The profile must be created after confirmation/sign-in.
+      // Email-confirmation sign-ups have no session yet. The profile is
+      // created safely on the user's first successful sign-in.
       if (response.session == null) {
         if (context.mounted) {
           context.showSnackBar(
@@ -92,11 +104,7 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
         return;
       }
 
-      await supabase.from('users').insert({
-        'user_id': user.id,
-        'username': user.userMetadata?['username'] ?? username.trim(),
-        'quizzes': [],
-      });
+      await _ensureUserProfile(user);
 
       if (context.mounted) {
         context.showSnackBar(
@@ -124,6 +132,23 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
         );
       }
     }
+  }
+
+  Future<void> _ensureUserProfile(User user) async {
+    final metadataUsername = user.userMetadata?['username'];
+    final username = metadataUsername is String && metadataUsername.isNotEmpty
+        ? metadataUsername
+        : (user.email?.split('@').first ?? 'user');
+
+    await supabase.from('users').upsert(
+      {
+        'user_id': user.id,
+        'username': username,
+        'quizzes': [],
+      },
+      onConflict: 'user_id',
+      ignoreDuplicates: true,
+    );
   }
 
   @override
