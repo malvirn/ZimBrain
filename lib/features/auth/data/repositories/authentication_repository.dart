@@ -115,7 +115,7 @@ class AuthenticationRepositoryImpl implements AuthenticationRepository {
       await supabase.auth.verifyOTP(
         email: email.trim(),
         token: code.trim(),
-        type: OtpType.email,
+        type: OtpType.signup,
       );
       return true;
     } on AuthException catch (error) {
