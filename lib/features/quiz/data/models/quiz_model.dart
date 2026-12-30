@@ -2,28 +2,31 @@ import 'question_model.dart';
 
 class QuizModel {
   final List<QuestionModel> questions;
+  final String? attemptId;
 
   QuizModel({
     required this.questions,
+    this.attemptId,
   });
 
-  /// Use this when loading data from open trivia api
+  /// Loads a quiz and its server-created attempt identifier.
   factory QuizModel.fromMap(Map<String, dynamic> map) {
     return QuizModel(
+      attemptId: map['attempt_id'] as String?,
       questions: List<QuestionModel>.from(
         (map['results'] as List<dynamic>).map<QuestionModel>(
-          (x) => QuestionModel.fromMap(x),
+          (question) => QuestionModel.fromMap(question),
         ),
       ),
     );
   }
 
-  /// Use this when loading data from supabase database
+  /// Loads a previously completed quiz from the public quiz history.
   factory QuizModel.fromJson(Map<String, dynamic> source) {
     return QuizModel(
       questions: List<QuestionModel>.from(
         (source['questions'] as List<dynamic>).map<QuestionModel>(
-          (x) => QuestionModel.fromJson(x),
+          (question) => QuestionModel.fromJson(question),
         ),
       ),
     );
@@ -31,7 +34,7 @@ class QuizModel {
 
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
-      'questions': questions.map((x) => x.toMap()).toList(),
+      'questions': questions.map((question) => question.toMap()).toList(),
     };
   }
 }
