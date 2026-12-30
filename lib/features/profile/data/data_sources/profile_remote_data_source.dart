@@ -13,25 +13,16 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
   @override
   Future<void> updateProfile({required String username}) async {
     try {
-      // Update the user in Supabase Auth
+      // A database trigger mirrors this Auth metadata change into the private
+      // profile row. The client never writes directly to protected profile data.
       await supabase.auth.updateUser(
-        UserAttributes(
-          data: {'username': username},
-        ),
+        UserAttributes(data: {'username': username.trim()}),
       );
-
-      // Update the user in Supabase Database
-      await supabase.from('users').update({'username': username}).eq(
-        'user_id',
-        supabase.auth.currentUser!.id,
-      );
-    } on PostgrestException catch (e) {
-      throw ServerException(message: e.message);
-    } catch (e) {
-      // If an unexpected error occurs, print the type of the error
-      log(
-        "Error with updating profile: $e, Error type: ${e.runtimeType}",
-      );
+    } on AuthException catch (error) {
+      throw ServerException(message: error.message);
+    } catch (error, stackTrace) {
+      log('Error with updating profile',
+          error: error, stackTrace: stackTrace);
       throw const ServerException();
     }
   }
